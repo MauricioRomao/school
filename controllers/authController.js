@@ -1,14 +1,11 @@
-import { User } from "../models/index.js";
+// controllers/authController.js
+import { Aluno } from "../models/Aluno.js"; 
+import { User } from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
 
-// Configura dotenv para garantir que o .env seja lido
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.join(__dirname, "../.env") });
+// Chave temporária para teste (substitui o process.env.JWT_SECRET)
+const JWT_TEST_SECRET = "chave_de_teste_123";
 
 export const register = async (req, res) => {
   try {
@@ -25,27 +22,54 @@ export const register = async (req, res) => {
 export const login = async (req, res) => {
   try {
     const { email, senha } = req.body;
-    const user = await User.findOne({ where: { email } });
+
+    // 1. Condição Especial: Super Admin
+    if (email === "admin@gmail.com" && senha === "admin") {
+      const token = jwt.sign(
+        { id: 0, role: "superadmin" }, 
+        JWT_TEST_SECRET, // Usando a chave de teste
+        { expiresIn: "1h" }
+      );
+      
+      return res.json({ 
+        nome: "Super Administrador", 
+        role: "superadmin", 
+        token,
+        redirectTo: "/admin" 
+      });
+    }
+
+    // 2. Tentar encontrar primeiro em Usuários
+    let user = await User.findOne({ where: { email } });
+    let isAluno = false;
+
+    // 3. Se não encontrar em User, procura em Aluno
+    if (!user) {
+      user = await Aluno.findOne({ where: { email } });
+      isAluno = true;
+    }
+
     if (!user) return res.status(404).json({ message: "Usuário não encontrado" });
 
-    const nome = user.nome;
-    const role = user.role;
-
+    // 4. Validar senha
     const valido = await bcrypt.compare(senha, user.senha);
     if (!valido) return res.status(401).json({ message: "Senha incorreta" });
 
-    if (!process.env.JWT_SECRET) {
-      console.error("JWT_SECRET não definido no .env!");
-      return res.status(500).json({ message: "Erro interno de configuração" });
-    }
+    const role = isAluno ? "aluno" : (user.role || "funcionario");
 
     const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET,
+      { id: user.id, role: role },
+      JWT_TEST_SECRET, // Usando a chave de teste
       { expiresIn: "1h" }
     );
 
-    res.json({ nome, role, token });
+    res.json({ 
+      nome: isAluno ? user.nomeCompleto : user.nome, 
+      role: role, 
+      token,
+      redirectTo: isAluno ? "/estudante" : "/dashboard" // Ajustado para /dashboard se for staff
+    });
+
   } catch (error) {
     console.error("Erro no login:", error);
     res.status(500).json({ message: "Erro ao fazer login" });

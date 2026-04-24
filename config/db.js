@@ -22,7 +22,7 @@ if (!fs.existsSync(databasePath)) {
   }
 }
 
-export const sequelize = new Sequelize({
+export const  sequelize = new Sequelize({
   dialect: "sqlite",
   storage: databasePath,
   logging: false,
